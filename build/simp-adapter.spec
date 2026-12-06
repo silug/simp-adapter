@@ -1,7 +1,50 @@
+%{lua:
+--
+-- When building the RPM, declare macro 'pup_module_info_dir' with the path to
+-- the top-level project directory.  This directory should contain the
+-- following items:
+--   * 'build' directory
+--   * 'README.md' file
+--
+package_release = '1'
+local potential_src_dirs = {
+  rpm.expand('%{pup_module_info_dir}'),
+  rpm.expand('%{_sourcedir}'),
+  posix.getcwd(),
+}
+local src_dir = "\0"
+
+for _k,dir in pairs(potential_src_dirs) do
+  if (posix.stat(dir .. '/build', 'type') == 'directory') and (posix.stat(dir .. '/README.md', 'type') == 'regular') then
+    src_dir = dir
+    break
+  end
+end
+
+if src_dir == "\0" then
+  error(
+    "FATAL: Cannot determine RPM project's src_dir!\n" ..
+    "\t* Paths tried: '" .. table.concat(potential_src_dirs, "', '") .."\n" ..
+    "\t* PROTIP: Declare macro %pup_module_info_dir\n"
+  )
+end
+
+-- Snag the RPM-specific items out of the 'build/rpm_metadata' directory
+rel_file = (io.open(src_dir .. "/build/rpm_metadata/release", "r") or io.open(src_dir .. "/release", "r"))
+if rel_file then
+  for line in rel_file:lines() do
+    if not (line:match("^%s*#") or line:match("^%s*$")) then
+      package_release = line
+      break
+    end
+  end
+end
+}
+
 Summary: SIMP Adapter
 Name: simp-adapter
 Version: 2.3.0
-Release: 1%{?dist}
+Release: %{lua: print(package_release)}%{?dist}
 License: Apache-2.0
 Group: Applications/System
 Source: %{name}-%{version}-%{release}.tar.gz
@@ -102,6 +145,8 @@ fi
   the existing repo's default branch instead of assuming 'master'
 - Modernize the test and release tooling (Ruby 3.2-4.0, the openvox gem,
   simp-rake-helpers 6, simp-beaker-helpers 3, EL8/9/10 nodesets)
+- Use the release number from `build/rpm_metadata/release`, so RPM rebuilds
+  get a new release instead of replacing the published RPMs
 
 * Tue Jul 16 2024 Steven Pritchard <steve@sicura.us> - 2.2.0
 - Updates for Puppet 8
